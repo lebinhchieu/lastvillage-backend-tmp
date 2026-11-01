@@ -11,6 +11,10 @@ export interface Repositories {
 }
 
 export interface UnitOfWork {
-  /** Runs `fn` in one transaction: commit when it resolves, roll back every write when it throws. */
+  /**
+   * Runs `fn` in one transaction: commit when it resolves, roll back every write when it throws.
+   * Never call `run` inside `fn` (it would wait for itself and never finish): services call `run`
+   * once and use only the `repos` it gives.
+   */
   run<T>(fn: (repos: Repositories) => Promise<T>): Promise<T>;
 }
