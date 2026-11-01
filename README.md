@@ -8,14 +8,16 @@ A small Fastify + TypeScript JSON API (contract: `api.md` in the squad goal fold
 cd backend
 npm ci                 # install the pinned packages (see .nvmrc: Node 24)
 npm run dev            # starts src/main.ts on PORT (default 3000), restarts on change
+npm run build && node dist/main.js   # production start (after build)
 npm run typecheck      # tsc --noEmit, strict: this is the lint gate
 npm test               # vitest run (all tests)
-npx vitest run test/app.test.ts   # one test file
+npx vitest run test/e2e.test.ts   # one test file
 npm run build          # compiles src/ to dist/
 ```
 
 Tests build the app through `buildApp(deps)` with a fake Clock and a fixed Random, call it with
-`app.inject`, and never open a port or wait for real time.
+`app.inject`, and never open a port or wait for real time. The one exception is `test/e2e.test.ts`: it
+runs the whole story on a real SQLite temp file with the real clock (still through `inject`, no port).
 
 ## Environment variables
 
@@ -27,8 +29,8 @@ with a message that names the variable. No secret is stored in the repo.
 | `NODE_ENV` | `development` | `production` hides `/docs` unless `ENABLE_DOCS` is on |
 | `PORT` | `3000` | TCP port |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
-| `DATABASE_PATH` | `./data/lastvil.db` | SQLite file (used from task 06) |
-| `TRUST_PROXY_HOPS` | `0` | Number of reverse proxies to trust for the client IP. `0` ignores `X-Forwarded-For` |
+| `DATABASE_PATH` | `./data/lastvil.db` | SQLite file; its folder is created if missing, migrations run at start |
+| `TRUST_PROXY_HOPS` | `0` | Number of reverse proxies to trust for the client IP. `0` ignores `X-Forwarded-For`. **Set it to the real hop count behind a proxy**: the IP rate limits (R3, R5) key on `request.ip`, so with `0` behind a proxy every player shares the proxy's IP |
 | `ENABLE_DOCS` | `false` | `true` or `1` serves `/docs` and `/docs/json` in production |
 | `MIN_CLIENT_VERSION` | `0.0.0` | Oldest `X-Client-Version` that is served (`MAJOR.MINOR.PATCH`) |
 | `BODY_LIMIT_BYTES` | `1048576` | Largest request body; over it gives 413 |
@@ -81,3 +83,18 @@ One line per request event: IP, method, route (no query string), status, time an
 
 `/docs` (UI) and `/docs/json` (OpenAPI 3) come from the route schemas. They are off when
 `NODE_ENV=production` unless `ENABLE_DOCS=true`.
+
+## Deploy notes
+
+Order: `npm ci`, `npm run build`, set the env vars above (at least `MIN_CLIENT_VERSION`, `DATABASE_PATH`,
+`TRUST_PROXY_HOPS`), start `node dist/main.js` (migrations run at start), then check `GET /health` and
+`GET /v1/time`. Rollback: restore the previous build; back up the SQLite file before each migration.
+TLS ends at the reverse proxy. Run one instance only: rate-limit counters are in memory (contract S5).
+`SIGTERM` and `SIGINT` close the app and the database, then exit 0.
+
+## Data erasure (I7)
+
+Deleting a Cloud Account (`DELETE /v1/account`) removes its rows from every table in one transaction, and
+the database runs with `secure_delete=ON`, so the freed bytes in the file are zeroed. This is row-level
+erasure. **Backups and hosting-provider copies are out of scope**: the PO decides how long they are kept.
+Request logs hold no account id, token or Link Code (contract S4); they keep the IP for 14 days.
