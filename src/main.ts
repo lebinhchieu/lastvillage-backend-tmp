@@ -1,9 +1,8 @@
 import { buildApp } from './app.ts';
-import { SystemClock } from './platform/clock.ts';
+import { composeDeps } from './compositionRoot.ts';
 import { loadConfig } from './platform/config.ts';
-import { CryptoRandom } from './platform/random.ts';
 
-// The only place that listens. Task 07 replaces this wiring with the composition root.
+// The only place that listens.
 let config;
 try {
   config = loadConfig(process.env);
@@ -12,5 +11,7 @@ try {
   process.exit(1);
 }
 
-const app = await buildApp({ clock: new SystemClock(), random: new CryptoRandom(), config });
+const { deps, close } = composeDeps(config);
+const app = await buildApp(deps);
+app.addHook('onClose', async () => close());
 await app.listen({ port: config.port, host: '0.0.0.0' });

@@ -1,3 +1,4 @@
+import { StorageError } from '../domain/errors.ts';
 import type { Repositories, UnitOfWork } from '../repositories/unitOfWork.ts';
 import { SqliteAccountRepo } from './accountRepo.ts';
 import { SqliteCredentialRepo } from './credentialRepo.ts';
@@ -17,6 +18,8 @@ export function makeRepositories(db: Db): Repositories {
 /**
  * One connection, so `run` calls are queued: a second `run` waits for the first to end.
  * Inside `fn`, only await repository calls (the driver is synchronous).
+ * A `run` inside a `run` never finishes (it queues behind the outer one): services call `uow.run`
+ * once and use only the `repos` it gives.
  */
 export class SqliteUnitOfWork implements UnitOfWork {
   private tail: Promise<unknown> = Promise.resolve();
@@ -30,17 +33,27 @@ export class SqliteUnitOfWork implements UnitOfWork {
 
   run<T>(fn: (repos: Repositories) => Promise<T>): Promise<T> {
     const result = this.tail.then(async () => {
-      this.db.exec('BEGIN');
+      this.exec('BEGIN');
+      let value: T;
       try {
-        const value = await fn(this.repos);
-        this.db.exec('COMMIT');
-        return value;
+        value = await fn(this.repos);
       } catch (err) {
-        this.db.exec('ROLLBACK');
-        throw err;
+        this.exec('ROLLBACK');
+        throw err; // an error from `fn` passes through unchanged
       }
+      this.exec('COMMIT');
+      return value;
     });
     this.tail = result.catch(() => undefined);
     return result;
+  }
+
+  /** A failing BEGIN, COMMIT or ROLLBACK is a storage failure (503), not an unknown error (500). */
+  private exec(sql: 'BEGIN' | 'COMMIT' | 'ROLLBACK'): void {
+    try {
+      this.db.exec(sql);
+    } catch (cause) {
+      throw new StorageError(`storage failed: ${sql}`, { cause });
+    }
   }
 }
