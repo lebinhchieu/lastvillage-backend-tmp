@@ -1,0 +1,83 @@
+# Last Village backend
+
+A small Fastify + TypeScript JSON API (contract: `api.md` in the squad goal folder). Node 24 or newer.
+
+## Run and test
+
+```bash
+cd backend
+npm ci                 # install the pinned packages (see .nvmrc: Node 24)
+npm run dev            # starts src/main.ts on PORT (default 3000), restarts on change
+npm run typecheck      # tsc --noEmit, strict: this is the lint gate
+npm test               # vitest run (all tests)
+npx vitest run test/app.test.ts   # one test file
+npm run build          # compiles src/ to dist/
+```
+
+Tests build the app through `buildApp(deps)` with a fake Clock and a fixed Random, call it with
+`app.inject`, and never open a port or wait for real time.
+
+## Environment variables
+
+Every value is read once by `loadConfig` in `src/platform/config.ts`. A bad value stops the start
+with a message that names the variable. No secret is stored in the repo.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODE_ENV` | `development` | `production` hides `/docs` unless `ENABLE_DOCS` is on |
+| `PORT` | `3000` | TCP port |
+| `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
+| `DATABASE_PATH` | `./data/lastvil.db` | SQLite file (used from task 06) |
+| `TRUST_PROXY_HOPS` | `0` | Number of reverse proxies to trust for the client IP. `0` ignores `X-Forwarded-For` |
+| `ENABLE_DOCS` | `false` | `true` or `1` serves `/docs` and `/docs/json` in production |
+| `MIN_CLIENT_VERSION` | `0.0.0` | Oldest `X-Client-Version` that is served (`MAJOR.MINOR.PATCH`) |
+| `BODY_LIMIT_BYTES` | `1048576` | Largest request body; over it gives 413 |
+| `SAVE_BLOB_MAX_BYTES` | `262144` | Largest Cloud Save blob in UTF-8 bytes (R7) |
+| `LIMIT_TIME_PER_MIN` | `60` | R2 per IP per minute |
+| `LIMIT_GUESTS_PER_MIN` | `10` | R3 per IP per minute |
+| `LIMIT_GUESTS_PER_HOUR` | `300` | R3 per IP per hour |
+| `LIMIT_REDEEM_FAILED_PER_MIN` | `5` | R5 failed redeems per IP per minute |
+| `LIMIT_REDEEM_FAILED_PER_HOUR` | `30` | R5 failed redeems per IP per hour |
+| `LIMIT_REDEEM_ALL_PER_MIN` | `60` | R5 all attempts per IP per minute |
+| `LIMIT_LINK_CODE_PER_HOUR` | `5` | R4 per account per hour |
+| `LIMIT_SAVE_PER_MIN` | `30` | R6 and R7 together, per account per minute |
+| `LIMIT_ACCOUNT_DELETE_PER_HOUR` | `3` | R8 per account per hour |
+
+Tests lower these to small numbers; nothing waits for a real minute.
+
+## Order of checks on every route
+
+1. Request id (`X-Request-Id` echoed, or made; it is in every error body).
+2. Version check: missing or unparsable `X-Client-Version` gives 400, below `MIN_CLIENT_VERSION` gives 426.
+   Exempt: `/health`, `/v1/time`, `/docs*`. An old client without a token gets 426, not 401.
+3. IP rate limit (429).
+4. Auth (401).
+5. Per-account rate limit (429, runs in `preValidation`, after auth).
+6. Body validation (400).
+
+Exception: a body that is too large (413) or malformed JSON (400) fails while the body is read, before
+the auth hook, so an unauthenticated oversize body gets 413, not 401.
+
+## Rate limits in code
+
+`makeLimiter(app, rules, key?)` in `src/plugins/rateLimit.ts` returns one route hook. Several rules
+(for example 10 per minute and 300 per hour) are checked in one hook. Build it once and give the same
+hook to every route that shares a bucket (R6 and R7). The default key is `request.ip`; per-account
+limits pass an account key and use the hook as `preValidation`. The counters are in memory: one server
+instance in v1. The limiter store uses real time, so tests use small `max` values instead of waiting.
+
+## Errors
+
+Every non-2xx answer has the S1 shape (`code`, `message`, `requestId`, plus `retryAfterSec` on 429 and the
+revision fields on 409). Services throw `AppError` (or `StorageError` for 503); `src/plugins/errorHandler.ts`
+is the only place that turns an error into a response. No stack, SQL or path leaves the server.
+
+## Logs
+
+One line per request event: IP, method, route (no query string), status, time and request id. The
+`authorization` header is redacted and no body, token, account id or Link Code is logged.
+
+## Docs
+
+`/docs` (UI) and `/docs/json` (OpenAPI 3) come from the route schemas. They are off when
+`NODE_ENV=production` unless `ENABLE_DOCS=true`.
