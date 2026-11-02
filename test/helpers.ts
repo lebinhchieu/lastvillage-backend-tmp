@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { Writable } from 'node:stream';
+import { afterEach } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { composeDeps } from '../src/compositionRoot.ts';
 import type { AppDeps } from '../src/deps.ts';
+import type { FetchFn } from '../src/platform/appleKeys.ts';
 import type { Clock } from '../src/platform/clock.ts';
 import { loadConfig } from '../src/platform/config.ts';
 import type { Random } from '../src/platform/random.ts';
@@ -42,7 +44,23 @@ export interface TestApp {
   rawLogs: () => string;
 }
 
+/** Fetches made by the default test `fetch`. Any entry fails the test (see the `afterEach` below). */
+const strayFetches: string[] = [];
+
+afterEach(() => {
+  const stray = strayFetches.splice(0);
+  if (stray.length > 0) throw new Error(`a test reached fetch without a fake: ${stray.join(', ')}`);
+});
+
+/** Default `fetch` for tests: it never reaches the network and fails the test that calls it. */
+const failingFetch: FetchFn = async (url) => {
+  strayFetches.push(String(url));
+  throw new Error('test fetch is not stubbed');
+};
+
 export interface MakeAppOptions {
+  /** The fake `fetch` for Apple's key URL. The default fails the test if it is called. */
+  fetch?: FetchFn;
   /** Replaces the default `FixedRandom` (for example `CryptoRandom` when tokens must differ). */
   random?: Random;
   /** Lets a test replace a dependency (for example the unit of work) before the app is built. */
@@ -55,6 +73,7 @@ export async function makeApp(env: Record<string, string> = {}, options: MakeApp
   const { deps, close } = composeDeps(loadConfig({ ...TEST_ENV, ...env }), {
     clock,
     random: options.random ?? new FixedRandom(),
+    fetch: options.fetch ?? failingFetch,
   });
   options.tweak?.(deps);
   let text = '';

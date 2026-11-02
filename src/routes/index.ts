@@ -3,6 +3,7 @@ import type { AppDeps } from '../deps.ts';
 import { registerAuth } from '../plugins/auth.ts';
 import { AuthService } from '../services/authService.ts';
 import { accountRoutes } from './account.ts';
+import { appleRoutes } from './apple.ts';
 import { guestRoutes } from './guests.ts';
 import { healthRoutes } from './health.ts';
 import { linkRoutes } from './link.ts';
@@ -20,4 +21,5 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
   await app.register(saveRoutes, { deps });
   await app.register(linkRoutes, { deps });
   await app.register(profileRoutes, { deps });
+  await app.register(appleRoutes, { deps });
 }

@@ -1,5 +1,6 @@
 import type { Clock } from './platform/clock.ts';
 import type { AppConfig } from './platform/config.ts';
+import type { AppleKeySource } from './platform/appleToken.ts';
 import type { Random } from './platform/random.ts';
 import type { Repositories, UnitOfWork } from './repositories/unitOfWork.ts';
 
@@ -10,4 +11,6 @@ export interface AppDeps {
   config: AppConfig;
   repos: Repositories;
   uow: UnitOfWork;
+  /** Apple's signing keys (cached). Built from `fetch` in `compositionRoot.ts`. */
+  appleKeys: AppleKeySource;
 }

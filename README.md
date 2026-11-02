@@ -46,6 +46,9 @@ with a message that names the variable. No secret is stored in the repo.
 | `LIMIT_SAVE_PER_MIN` | `30` | R6 and R7 together, per account per minute |
 | `LIMIT_ACCOUNT_DELETE_PER_HOUR` | `3` | R8 per account per hour |
 | `LIMIT_PROFILE_PER_MIN` | `30` | R11 and R12 together, per account per minute |
+| `LIMIT_APPLE_PER_MIN` | `10` | R9 per IP per minute (own bucket, not shared with R3) |
+| `LIMIT_APPLE_PER_HOUR` | `300` | R9 per IP per hour |
+| `LIMIT_APPLE_LINK_PER_HOUR` | `5` | R10 per account per hour |
 
 Tests lower these to small numbers; nothing waits for a real minute.
 
@@ -93,6 +96,22 @@ Order: `npm ci`, `npm run build`, set the env vars above (at least `MIN_CLIENT_V
 `GET /v1/time`. Rollback: restore the previous build; back up the SQLite file before each migration.
 TLS ends at the reverse proxy. Run one instance only: rate-limit counters are in memory (contract S5).
 `SIGTERM` and `SIGINT` close the app and the database, then exit 0.
+
+Sign in with Apple (R9, R10, contract revision 4), in this order:
+
+1. Back up the SQLite file first. Migration `0002` (profiles, Apple identities, player numbers) runs at start.
+2. Deploy and start the new build. Until `APPLE_CLIENT_IDS` is set, R9 and R10 answer 503 `apple_unavailable`;
+   R11 and R12 work.
+3. When the Apple account exists (OP-5), set `APPLE_CLIENT_IDS` to the app bundle id (comma list for more
+   than one) and restart. The server fetches Apple's keys from `https://appleid.apple.com/auth/keys` itself:
+   it needs outbound HTTPS to that host.
+4. After deploy check: `GET /health`; `POST /v1/guests` then `GET /v1/profile` returns a `playerId`;
+   `POST /v1/auth/apple` with a junk token gives 403 (503 while `APPLE_CLIENT_IDS` is empty);
+   `DELETE /v1/account` gives 200.
+
+**Rollback needs the database too.** Restoring only the old code is not enough: the old `DELETE /v1/account`
+does not know the new tables and fails on the foreign key for any account that has a profile. Restore the
+pre-deploy database file (step 1), or roll forward.
 
 ## Data erasure (I7)
 

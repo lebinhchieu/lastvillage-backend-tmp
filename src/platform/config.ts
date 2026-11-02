@@ -34,6 +34,9 @@ export interface LimitsConfig {
   savePerMinute: LimitRule;
   accountDeletePerHour: LimitRule;
   profilePerMinute: LimitRule;
+  applePerMinute: LimitRule;
+  applePerHour: LimitRule;
+  appleLinkPerHour: LimitRule;
 }
 
 export interface AppConfig {
@@ -127,6 +130,9 @@ export function loadConfig(env: Env): AppConfig {
       savePerMinute: rule('LIMIT_SAVE_PER_MIN', 30, MINUTE),
       accountDeletePerHour: rule('LIMIT_ACCOUNT_DELETE_PER_HOUR', 3, HOUR),
       profilePerMinute: rule('LIMIT_PROFILE_PER_MIN', 30, MINUTE),
+      applePerMinute: rule('LIMIT_APPLE_PER_MIN', 10, MINUTE),
+      applePerHour: rule('LIMIT_APPLE_PER_HOUR', 300, HOUR),
+      appleLinkPerHour: rule('LIMIT_APPLE_LINK_PER_HOUR', 5, HOUR),
     },
   };
 }

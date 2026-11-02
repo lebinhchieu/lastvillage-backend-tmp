@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.ts';
 import { composeDeps } from '../src/compositionRoot.ts';
 import { loadConfig } from '../src/platform/config.ts';
 import { hashToken } from '../src/services/authService.ts';
+import { BUNDLE_ID, fakeFetch, goodClaims, jsonResponse, jwksFor, makeKeyPair, sha256Hex, signToken } from './appleHelpers.ts';
 import { CLIENT_HEADERS } from './helpers.ts';
 
 /**
@@ -22,6 +23,11 @@ interface Seen {
   status: number;
   body: unknown;
 }
+
+const appleKeyPair = makeKeyPair();
+const KID = 'KidMarker-q7Zx';
+const RAW_NONCE = 'NonceMarker-0123456789';
+const APPLE_SUB = 'SubMarker.001234.abcdef';
 
 let dir: string;
 beforeAll(() => {
@@ -38,6 +44,7 @@ function env(file: string): Record<string, string> {
     MIN_CLIENT_VERSION: '1.9.0',
     LIMIT_TIME_PER_MIN: '1000',
     LIMIT_REDEEM_FAILED_PER_MIN: '50',
+    APPLE_CLIENT_IDS: BUNDLE_ID,
   };
 }
 
@@ -49,7 +56,9 @@ async function start(file: string): Promise<{ app: FastifyInstance; log: () => s
       done();
     },
   });
-  const { deps, close } = composeDeps(loadConfig(env(file))); // real Clock and real CryptoRandom
+  // Real Clock and real CryptoRandom; Apple's key URL is answered by a fake fetch (no test reaches Apple).
+  const apple = fakeFetch(() => jsonResponse(jwksFor([{ kid: KID, publicKey: appleKeyPair.publicKey }])));
+  const { deps, close } = composeDeps(loadConfig(env(file)), { fetch: apple.fn });
   const app = await buildApp(deps, { logStream });
   app.addHook('onClose', async () => close());
   return { app, log: () => text };
@@ -104,6 +113,23 @@ describe('flow: two devices, one account, delete (BAC-23, BAC-24, S4)', () => {
     const displayName = 'ZorblaxNameMarker';
     expect(await call('PUT', '/v1/profile', auth(a.token), { displayName })).toMatchObject({ status: 200, body: { displayName, playerId } });
     secrets.push(displayName, playerId);
+
+    // Apple: two failed R9 (garbage; valid signature, wrong audience), then R10, R9, R11 on account A.
+    const appleToken = (extra: Record<string, unknown> = {}) =>
+      signToken(appleKeyPair.privateKey, goodClaims(Date.now(), RAW_NONCE, { sub: APPLE_SUB, ...extra }), { kid: KID });
+    const applePayload = (identityToken: string) => ({ identityToken, nonce: RAW_NONCE });
+    const goodApple = appleToken();
+    const wrongAud = appleToken({ aud: 'com.other.app' });
+    secrets.push(goodApple, wrongAud, RAW_NONCE, sha256Hex(RAW_NONCE), APPLE_SUB, sha256Hex(APPLE_SUB), KID);
+    const garbage = 'GarbageTokenMarker.part2.part3';
+    secrets.push(garbage);
+    expect((await call('POST', '/v1/auth/apple', CLIENT_HEADERS, applePayload(garbage))).status).toBe(403);
+    expect((await call('POST', '/v1/auth/apple', CLIENT_HEADERS, applePayload(wrongAud))).status).toBe(403);
+    expect(await call('POST', '/v1/account/apple', auth(a.token), applePayload(goodApple))).toMatchObject({ status: 200, body: { appleLinked: true, playerId } });
+    const viaApple = await call('POST', '/v1/auth/apple', CLIENT_HEADERS, applePayload(goodApple));
+    expect(viaApple).toMatchObject({ status: 200, body: { created: false, accountId: a.accountId, hasSave: true, revision: 1, displayName, playerId } });
+    secrets.push(viaApple.body['token'] as string, hashToken(viaApple.body['token'] as string));
+    expect((await call('GET', '/v1/profile', auth(viaApple.body['token'] as string))).body).toMatchObject({ appleLinked: true, displayName });
 
     // A makes C1; B redeems it and reads the same save.
     const c1 = (await call('POST', '/v1/link-codes', auth(a.token), {})).body['code'] as string;
@@ -172,6 +198,10 @@ describe('flow: two devices, one account, delete (BAC-23, BAC-24, S4)', () => {
     expect(text).not.toContain('BODY-MARKER-77');
     const errLine = lines.find((l) => l['level'] === 50);
     expect(errLine).toBeDefined();
+    // A failed Apple verify logs one line: reqId, level, time, msg and a reason from the closed list.
+    const rejects = lines.filter((l) => l['msg'] === 'apple verify failed');
+    expect(rejects.map((l) => l['reason'])).toEqual(['malformed', 'wrong_audience']);
+    for (const line of rejects) expect(Object.keys(line).sort()).toEqual(['level', 'msg', 'reason', 'reqId', 'time']);
     expect(JSON.stringify(errLine)).not.toMatch(/authorization|headers|BODY-MARKER/i);
   });
 });
