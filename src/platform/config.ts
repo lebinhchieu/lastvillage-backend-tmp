@@ -46,6 +46,8 @@ export interface AppConfig {
   minClientVersion: Semver;
   bodyLimitBytes: number;
   saveBlobMaxBytes: number;
+  /** Apple client ids (bundle ids) accepted as `aud`. Empty: Apple sign-in answers 503 (OP-5). */
+  appleClientIds: string[];
   limits: LimitsConfig;
 }
 
@@ -71,6 +73,18 @@ function boolVar(env: Env, name: string, def: boolean): boolean {
   if (raw === 'true' || raw === '1') return true;
   if (raw === 'false' || raw === '0') return false;
   throw new Error(`Config ${name}="${raw}" is invalid: expected true, false, 1 or 0`);
+}
+
+const CLIENT_ID = /^[A-Za-z0-9.-]{1,255}$/;
+
+function clientIdsVar(env: Env, name: string): string[] {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return [];
+  const ids = raw.split(',').map((part) => part.trim());
+  if (ids.some((id) => !CLIENT_ID.test(id))) {
+    throw new Error(`Config ${name} is invalid: expected comma-separated ids of letters, digits, dots and dashes`);
+  }
+  return ids;
 }
 
 /** Pure: reads only `env`. A bad value throws an Error with a clear message. */
@@ -101,6 +115,7 @@ export function loadConfig(env: Env): AppConfig {
     minClientVersion,
     bodyLimitBytes: intVar(env, 'BODY_LIMIT_BYTES', 1_048_576, 1024),
     saveBlobMaxBytes: intVar(env, 'SAVE_BLOB_MAX_BYTES', 262_144, 1),
+    appleClientIds: clientIdsVar(env, 'APPLE_CLIENT_IDS'),
     limits: {
       time: rule('LIMIT_TIME_PER_MIN', 60, MINUTE),
       guestsPerMinute: rule('LIMIT_GUESTS_PER_MIN', 10, MINUTE),

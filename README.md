@@ -35,6 +35,7 @@ with a message that names the variable. No secret is stored in the repo.
 | `MIN_CLIENT_VERSION` | `0.0.0` | Oldest `X-Client-Version` that is served (`MAJOR.MINOR.PATCH`) |
 | `BODY_LIMIT_BYTES` | `1048576` | Largest request body; over it gives 413 |
 | `SAVE_BLOB_MAX_BYTES` | `262144` | Largest Cloud Save blob in UTF-8 bytes (R7) |
+| `APPLE_CLIENT_IDS` | empty | Comma-separated Apple client ids (the app bundle id) accepted as `aud`. Empty: Apple sign-in answers 503 `apple_unavailable` until OP-5 gives the id |
 | `LIMIT_TIME_PER_MIN` | `60` | R2 per IP per minute |
 | `LIMIT_GUESTS_PER_MIN` | `10` | R3 per IP per minute |
 | `LIMIT_GUESTS_PER_HOUR` | `300` | R3 per IP per hour |
