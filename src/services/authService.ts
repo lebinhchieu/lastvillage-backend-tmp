@@ -47,6 +47,7 @@ export class AuthService {
     const token = Buffer.from(this.random.bytes(TOKEN_BYTES)).toString('base64url');
     await this.uow.run(async (repos) => {
       await repos.accounts.insert({ id: accountId, createdAtMs: now });
+      await repos.profiles.insertNew(accountId, now);
       await repos.credentials.insert({
         id: uuidV4(this.random),
         accountId,

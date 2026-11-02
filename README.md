@@ -44,6 +44,7 @@ with a message that names the variable. No secret is stored in the repo.
 | `LIMIT_LINK_CODE_PER_HOUR` | `5` | R4 per account per hour |
 | `LIMIT_SAVE_PER_MIN` | `30` | R6 and R7 together, per account per minute |
 | `LIMIT_ACCOUNT_DELETE_PER_HOUR` | `3` | R8 per account per hour |
+| `LIMIT_PROFILE_PER_MIN` | `30` | R11 and R12 together, per account per minute |
 
 Tests lower these to small numbers; nothing waits for a real minute.
 

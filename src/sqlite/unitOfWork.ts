@@ -1,16 +1,20 @@
 import { StorageError } from '../domain/errors.ts';
 import type { Repositories, UnitOfWork } from '../repositories/unitOfWork.ts';
 import { SqliteAccountRepo } from './accountRepo.ts';
+import { SqliteAppleIdentityRepo } from './appleIdentityRepo.ts';
 import { SqliteCredentialRepo } from './credentialRepo.ts';
 import type { Db } from './database.ts';
 import { SqliteLinkCodeRepo } from './linkCodeRepo.ts';
+import { SqliteProfileRepo } from './profileRepo.ts';
 import { SqliteSaveRepo } from './saveRepo.ts';
 
 export function makeRepositories(db: Db): Repositories {
   return {
     accounts: new SqliteAccountRepo(db),
+    appleIdentities: new SqliteAppleIdentityRepo(db),
     credentials: new SqliteCredentialRepo(db),
     linkCodes: new SqliteLinkCodeRepo(db),
+    profiles: new SqliteProfileRepo(db),
     saves: new SqliteSaveRepo(db),
   };
 }

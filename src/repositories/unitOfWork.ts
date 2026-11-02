@@ -1,12 +1,16 @@
 import type { AccountRepo } from './accountRepo.ts';
+import type { AppleIdentityRepo } from './appleIdentityRepo.ts';
 import type { CredentialRepo } from './credentialRepo.ts';
 import type { LinkCodeRepo } from './linkCodeRepo.ts';
+import type { ProfileRepo } from './profileRepo.ts';
 import type { SaveRepo } from './saveRepo.ts';
 
 export interface Repositories {
   accounts: AccountRepo;
+  appleIdentities: AppleIdentityRepo;
   credentials: CredentialRepo;
   linkCodes: LinkCodeRepo;
+  profiles: ProfileRepo;
   saves: SaveRepo;
 }
 

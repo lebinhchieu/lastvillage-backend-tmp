@@ -4,7 +4,7 @@ import type { Db } from './database.ts';
 import { storage } from './storage.ts';
 
 /** Tables that hold account data, children first. A new table with an account id MUST be added here. */
-const ACCOUNT_TABLES_CHILDREN_FIRST = ['saves', 'link_codes', 'device_credentials'] as const;
+const ACCOUNT_TABLES_CHILDREN_FIRST = ['apple_identities', 'profiles', 'saves', 'link_codes', 'device_credentials'] as const;
 
 export class SqliteAccountRepo implements AccountRepo {
   private readonly db: Db;

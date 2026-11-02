@@ -6,6 +6,7 @@ import { accountRoutes } from './account.ts';
 import { guestRoutes } from './guests.ts';
 import { healthRoutes } from './health.ts';
 import { linkRoutes } from './link.ts';
+import { profileRoutes } from './profile.ts';
 import { saveRoutes } from './save.ts';
 import { timeRoutes } from './time.ts';
 
@@ -18,4 +19,5 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
   await app.register(accountRoutes, { deps });
   await app.register(saveRoutes, { deps });
   await app.register(linkRoutes, { deps });
+  await app.register(profileRoutes, { deps });
 }

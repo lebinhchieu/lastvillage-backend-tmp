@@ -11,6 +11,7 @@ export interface RepoHarness {
 }
 
 const NOW = 1_793_600_000_000;
+const ACCOUNT_TABLES = ['accounts', 'apple_identities', 'device_credentials', 'link_codes', 'profiles', 'saves'];
 const write = (blob: string, writeId = randomUUID()): SaveWrite => ({
   blob,
   clientSaveVersion: 3,
@@ -28,7 +29,12 @@ export function repositoryContract(name: string, make: () => Promise<RepoHarness
     await h.repos.credentials.insert({ id: randomUUID(), accountId, tokenHash, createdAtMs: NOW, lastSeenAtMs: NOW });
     await h.repos.linkCodes.insert({ codeHash, accountId, createdAtMs: NOW, expiresAtMs: NOW + 600_000, usedAtMs: null });
     await h.repos.saves.insertFirst(accountId, write(`blob-${tag}`));
-    return { accountId, tokenHash, codeHash };
+    const subHash = `subhash-${tag}-${randomUUID()}`;
+    const displayName = `name-${tag}-${randomUUID()}`;
+    await h.repos.profiles.insertNew(accountId, NOW);
+    await h.repos.profiles.setName(accountId, displayName, NOW);
+    await h.repos.appleIdentities.insert({ accountId, subHash, linkedAtMs: NOW });
+    return { accountId, tokenHash, codeHash, subHash, displayName };
   }
 
   describe(`repository contract: ${name}`, () => {
@@ -105,11 +111,13 @@ export function repositoryContract(name: string, make: () => Promise<RepoHarness
           await r.accounts.insert({ id: accountId, createdAtMs: NOW });
           await r.credentials.insert({ id: randomUUID(), accountId, tokenHash: 'h', createdAtMs: NOW, lastSeenAtMs: NOW });
           await r.saves.insertFirst(accountId, write('x'));
+          await r.profiles.insertNew(accountId, NOW);
           throw new Error('boom');
         }),
       ).rejects.toThrow('boom');
       expect(await h.repos.accounts.get(accountId)).toBeNull();
       expect(await h.repos.saves.get(accountId)).toBeNull();
+      expect(await h.repos.profiles.get(accountId)).toBeNull();
       expect(await h.repos.credentials.countForAccount(accountId)).toBe(0);
 
       // and a successful run commits
@@ -117,22 +125,51 @@ export function repositoryContract(name: string, make: () => Promise<RepoHarness
       expect(await h.repos.accounts.get(accountId)).not.toBeNull();
     });
 
+    it('ProfileRepo: numbers rise by one and a deleted number is not reused', async () => {
+      const h = await make();
+      const a = await addAccount(h, 'a');
+      const b = await addAccount(h, 'b');
+      const pa = (await h.repos.profiles.get(a.accountId))!;
+      const pb = (await h.repos.profiles.get(b.accountId))!;
+      expect(pb.playerNumber).toBe(pa.playerNumber + 1);
+      await h.uow.run((r) => r.accounts.deleteAccount(b.accountId));
+      const c = await addAccount(h, 'c');
+      expect((await h.repos.profiles.get(c.accountId))!.playerNumber).toBe(pb.playerNumber + 1);
+      expect(await h.repos.profiles.setName(randomUUID(), 'x', NOW)).toBeNull();
+    });
+
+    it('AppleIdentityRepo: a clash on the sub hash or on the account gives ok:false, never a throw', async () => {
+      const h = await make();
+      const a = await addAccount(h, 'a');
+      const b = await addAccount(h, 'b');
+      expect(await h.repos.appleIdentities.insert({ accountId: b.accountId, subHash: a.subHash, linkedAtMs: NOW })).toEqual({ ok: false });
+      expect(await h.repos.appleIdentities.insert({ accountId: a.accountId, subHash: 'other-hash', linkedAtMs: NOW })).toEqual({ ok: false });
+      expect((await h.repos.appleIdentities.findBySubHash(a.subHash))?.accountId).toBe(a.accountId);
+      expect((await h.repos.appleIdentities.findByAccount(b.accountId))?.subHash).toBe(b.subHash);
+    });
+
     it('hard delete: the account id is found nowhere afterwards; the other account is untouched', async () => {
       const h = await make();
       const a = await addAccount(h, 'a');
       const b = await addAccount(h, 'b');
 
-      // Positive control: the scan can see the id in all 4 tables before the delete.
-      expect(h.tablesHolding(a.accountId).sort()).toEqual(['accounts', 'device_credentials', 'link_codes', 'saves']);
+      // Positive control: the scan can see the id in all 6 tables before the delete.
+      expect(h.tablesHolding(a.accountId).sort()).toEqual(ACCOUNT_TABLES);
+      expect(h.tablesHolding(a.subHash)).toEqual(['apple_identities']);
+      expect(h.tablesHolding(a.displayName)).toEqual(['profiles']);
 
       await h.uow.run((r) => r.accounts.deleteAccount(a.accountId));
 
       expect(h.tablesHolding(a.accountId)).toEqual([]);
       expect(h.tablesHolding(a.tokenHash)).toEqual([]);
       expect(h.tablesHolding(a.codeHash)).toEqual([]);
+      expect(h.tablesHolding(a.subHash)).toEqual([]);
+      expect(h.tablesHolding(a.displayName)).toEqual([]);
       expect(await h.repos.credentials.findByTokenHash(a.tokenHash)).toBeNull();
 
-      expect(h.tablesHolding(b.accountId).sort()).toEqual(['accounts', 'device_credentials', 'link_codes', 'saves']);
+      expect(h.tablesHolding(b.accountId).sort()).toEqual(ACCOUNT_TABLES);
+      expect(h.tablesHolding(b.subHash)).toEqual(['apple_identities']);
+      expect(await h.repos.profiles.get(b.accountId)).toMatchObject({ displayName: b.displayName });
       expect((await h.repos.saves.get(b.accountId))?.blob).toBe('blob-b');
       expect(await h.repos.credentials.findByTokenHash(b.tokenHash)).not.toBeNull();
     });

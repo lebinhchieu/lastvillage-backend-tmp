@@ -33,6 +33,7 @@ export interface LimitsConfig {
   linkCodePerHour: LimitRule;
   savePerMinute: LimitRule;
   accountDeletePerHour: LimitRule;
+  profilePerMinute: LimitRule;
 }
 
 export interface AppConfig {
@@ -110,6 +111,7 @@ export function loadConfig(env: Env): AppConfig {
       linkCodePerHour: rule('LIMIT_LINK_CODE_PER_HOUR', 5, HOUR),
       savePerMinute: rule('LIMIT_SAVE_PER_MIN', 30, MINUTE),
       accountDeletePerHour: rule('LIMIT_ACCOUNT_DELETE_PER_HOUR', 3, HOUR),
+      profilePerMinute: rule('LIMIT_PROFILE_PER_MIN', 30, MINUTE),
     },
   };
 }

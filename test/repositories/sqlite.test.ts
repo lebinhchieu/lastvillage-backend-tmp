@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -52,10 +52,39 @@ describe('sqlite store', () => {
   it('migrations: running twice changes nothing', () => {
     const db = openDatabase(':memory:');
     const first = migrate(db, NOW);
-    expect(first).toEqual(['0001_init.sql']);
+    expect(first).toEqual(['0001_init.sql', '0002_profile_apple.sql']);
     const before = db.prepare('SELECT name, applied_at FROM schema_migrations').all();
     expect(migrate(db, NOW + 5_000)).toEqual([]);
     expect(db.prepare('SELECT name, applied_at FROM schema_migrations').all()).toEqual(before);
+  });
+
+  it('migration 0002 on a database made by 0001 only: backfill numbers by (created_at, id), counter, next number, rerun', async () => {
+    const only0001 = join(tempDir(), 'm');
+    mkdirSync(only0001);
+    copyFileSync(join(MIGRATIONS_DIR, '0001_init.sql'), join(only0001, '0001_init.sql'));
+    const db = openDatabase(':memory:');
+    expect(migrate(db, NOW, only0001)).toEqual(['0001_init.sql']);
+    const add = db.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)');
+    add.run('id-c', NOW + 5); // newest
+    add.run('id-b', NOW); // same created_at as id-a: id decides
+    add.run('id-a', NOW);
+
+    expect(migrate(db, NOW + 9)).toEqual(['0002_profile_apple.sql']);
+    const numbers = db.prepare('SELECT account_id, player_number FROM profiles ORDER BY player_number').all();
+    expect(numbers).toEqual([
+      { account_id: 'id-a', player_number: 1 },
+      { account_id: 'id-b', player_number: 2 },
+      { account_id: 'id-c', player_number: 3 },
+    ]);
+    expect(db.prepare("SELECT value FROM counters WHERE name = 'player_number'").pluck().get()).toBe(3);
+
+    const h = harness(db);
+    add.run('id-d', NOW + 10);
+    expect((await h.repos.profiles.insertNew('id-d', NOW + 10)).playerNumber).toBe(4);
+
+    const before = db.prepare('SELECT * FROM profiles ORDER BY player_number').all();
+    expect(migrate(db, NOW + 20)).toEqual([]);
+    expect(db.prepare('SELECT * FROM profiles ORDER BY player_number').all()).toEqual(before);
   });
 
   it('portable SQL: no SQLite-only features; column types are TEXT, BIGINT, INTEGER; PRAGMA only in the opener', () => {

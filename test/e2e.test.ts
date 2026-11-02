@@ -96,6 +96,15 @@ describe('flow: two devices, one account, delete (BAC-23, BAC-24, S4)', () => {
     const put1 = await call('PUT', '/v1/save', auth(a.token), { writeId: 'w1', baseRevision: 0, clientSaveVersion: 1, blob: 'blob-A1' });
     expect(put1).toMatchObject({ status: 200, body: { revision: 1 } });
 
+    // Profile: R11 then R12; neither the name nor the player id may reach the logs.
+    const profile = await call('GET', '/v1/profile', auth(a.token));
+    expect(profile).toMatchObject({ status: 200, body: { displayName: '', appleLinked: false } });
+    const playerId = profile.body['playerId'] as string;
+    expect(playerId).toMatch(/^LV-\d{6}$/);
+    const displayName = 'ZorblaxNameMarker';
+    expect(await call('PUT', '/v1/profile', auth(a.token), { displayName })).toMatchObject({ status: 200, body: { displayName, playerId } });
+    secrets.push(displayName, playerId);
+
     // A makes C1; B redeems it and reads the same save.
     const c1 = (await call('POST', '/v1/link-codes', auth(a.token), {})).body['code'] as string;
     noteCode(c1);
