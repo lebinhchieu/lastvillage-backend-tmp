@@ -4,7 +4,7 @@ _Clarifications 2026-11-01 after QA whitebox review (no route, field or code cha
 
 _Revision 4 (2026-11-02, scope `accountbe`, Tech Lead `lastvil-tech-accountbe`, QA whitebox reviewed): additive. New routes R9-R12 (Sign in with Apple, profile), new codes `apple_token_invalid`, `apple_identity_in_use`, `account_already_linked`, `apple_unavailable`, S4 replaced, S5 rows, S8 added, R8 text extended. R1-R8 bodies and codes unchanged. Agreed with scope `login` through the goal Manager (GOAL-3c)._
 
-**Status: DRAFT 3 (2026-11-01), Tech Lead (draft 3: R8 hard delete, S4 log rule, PO decision 03). Shape follows `scopes/backend/architecture.md`; the Architect accepted every point below (ANSWER 03). The BA answered and applied gaps (ANSWER 03). Pending: PO approval at CP1. Nothing is built on this until the PO approves.**
+**Status: Final, revision 4 (2026-11-03). Approved by the PO; promoted from the goal gameflow. Shape follows `scopes/backend/architecture.md`.**
 
 **What it is:** a small HTTPS JSON API. A player gets a guest Cloud Account with no sign-up, can keep one Cloud Save in the cloud, can attach a new device with a Link Code, and can read the server's time. The game stays fully playable offline (spec v1.8). Words (Cloud Account, Guest, Link Code, Revision, Cloud Save) are the Architect's, `architecture.md` section 10.
 
