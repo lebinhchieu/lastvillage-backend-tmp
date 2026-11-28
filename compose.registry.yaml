@@ -1,5 +1,5 @@
 # Last Village backend. ONE instance only: rate-limit counters are in memory,
-# so never add `replicas` or a second copy. Set the values below as environment variables of the
+# so never run a second copy. Set the values below as environment variables of the
 # stack (Dockhand) or in an .env file next to this file; `${NAME:-default}` falls back to the
 # default shown. An empty value (`${NAME:-}`) means "use the server's own default" (README table).
 # No secret belongs in this file.
