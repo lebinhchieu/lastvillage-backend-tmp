@@ -1,0 +1,55 @@
+# Last Village backend. ONE instance only: rate-limit counters are in memory,
+# so never add `replicas` or a second copy. Set the values below as environment variables of the
+# stack (Dockhand) or in an .env file next to this file; `${NAME:-default}` falls back to the
+# default shown. An empty value (`${NAME:-}`) means "use the server's own default" (README table).
+# No secret belongs in this file.
+name: lastvil-backend
+
+services:
+  backend:
+    build: .   # compose.registry.yaml is this file without this line (image from a registry)
+    image: ${BACKEND_IMAGE:-lastvil-backend:local}
+    container_name: lastvil-backend
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Number of reverse proxies in front of the container: 0 = none, 1 = one proxy.
+      # Set it to the real count, or every player shares the proxy's IP in the rate limits.
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-0.0.0}
+      # Empty: Apple sign-in (R9, R10) answers 503 apple_unavailable.
+      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
+      BODY_LIMIT_BYTES: ${BODY_LIMIT_BYTES:-}
+      SAVE_BLOB_MAX_BYTES: ${SAVE_BLOB_MAX_BYTES:-}
+      LIMIT_TIME_PER_MIN: ${LIMIT_TIME_PER_MIN:-}
+      LIMIT_GUESTS_PER_MIN: ${LIMIT_GUESTS_PER_MIN:-}
+      LIMIT_GUESTS_PER_HOUR: ${LIMIT_GUESTS_PER_HOUR:-}
+      LIMIT_REDEEM_FAILED_PER_MIN: ${LIMIT_REDEEM_FAILED_PER_MIN:-}
+      LIMIT_REDEEM_FAILED_PER_HOUR: ${LIMIT_REDEEM_FAILED_PER_HOUR:-}
+      LIMIT_REDEEM_ALL_PER_MIN: ${LIMIT_REDEEM_ALL_PER_MIN:-}
+      LIMIT_LINK_CODE_PER_HOUR: ${LIMIT_LINK_CODE_PER_HOUR:-}
+      LIMIT_SAVE_PER_MIN: ${LIMIT_SAVE_PER_MIN:-}
+      LIMIT_ACCOUNT_DELETE_PER_HOUR: ${LIMIT_ACCOUNT_DELETE_PER_HOUR:-}
+      LIMIT_PROFILE_PER_MIN: ${LIMIT_PROFILE_PER_MIN:-}
+      LIMIT_APPLE_PER_MIN: ${LIMIT_APPLE_PER_MIN:-}
+      LIMIT_APPLE_PER_HOUR: ${LIMIT_APPLE_PER_HOUR:-}
+      LIMIT_APPLE_LINK_PER_HOUR: ${LIMIT_APPLE_LINK_PER_HOUR:-}
+    volumes:
+      - lastvil-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  lastvil-data:
+    name: lastvil-backend-data

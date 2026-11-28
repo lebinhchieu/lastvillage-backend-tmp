@@ -1,0 +1,16 @@
+.git
+.gitignore
+.dockerignore
+.env
+.env.*
+node_modules
+dist
+data
+*.db
+*.db-*
+test
+docs
+coverage
+*.md
+Dockerfile
+vitest.config.ts
