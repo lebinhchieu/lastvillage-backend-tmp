@@ -29,7 +29,8 @@ unless marked "not run".
 section, then deploy. Private repo: give Dockhand a credential (a read-only deploy key or token) in its
 Git or credentials screen.
 
-**Route B. PC step (not run: it needs a registry login):**
+**Route B. PC step** (WSL or Git Bash; in PowerShell set `$env:BACKEND_IMAGE='...'` first). `login` and `push` are
+not run: they need a registry account.
 ```
 BACKEND_IMAGE=ghcr.io/<owner>/lastvil-backend:1.0.0 docker compose build
 docker login ghcr.io          # a token with package write access
@@ -48,7 +49,7 @@ Unset means the default. Only the first five matter at first.
 
 | Variable | Default | What to do |
 |---|---|---|
-| `TRUST_PROXY_HOPS` | `0` | Number of proxies in front. `0`: players connect straight to the container. `1`: one proxy (openresty). Too low: every player shares the proxy's IP in the rate limits. Check after start (part 5) |
+| `TRUST_PROXY_HOPS` | `0` | Number of proxies in front. Example: a player at `203.0.113.7` reaches openresty at `172.18.0.2`, which sends the request on. With `0` the server sees `172.18.0.2` for every player (they share one rate limit); with `1` it reads `203.0.113.7` from the `X-Forwarded-For` header, so openresty must send that header. Too high is unsafe: if players can reach `HOST_PORT` directly, a forged header dodges the limits, so only the proxy should reach that port. Check after start (part 5) |
 | `MIN_CLIENT_VERSION` | `0.0.0` | Oldest game version served; older gets 426 "update required". Leave `0.0.0` until you must force an update |
 | `APPLE_CLIENT_IDS` | empty | The app's bundle id once the Apple account exists (comma list for several). Empty: Apple sign-in answers 503, the rest works. Needs outbound HTTPS to `appleid.apple.com` |
 | `HOST_PORT` | `3000` | Port published on the host. If the proxy reaches the container by host port, this is that port |
@@ -62,19 +63,20 @@ Unset means the default. Only the first five matter at first.
 ## 4. The volume and backups
 
 The database is one SQLite file in the named volume `lastvil-backend-data` (mounted at `/data`). Keep it a
-named volume, not a host folder. Never delete the volume (do not tick a "remove volumes" option on a stack).
+named volume, not a host folder. Never delete the volume (avoid any stack option that deletes volumes).
 **Back up before every release, and always before the first deploy that adds sign-in with Apple (R9-R12).**
-The copy is safe only while the container is stopped. **[Dockhand]** stop the stack, then on the host:
+Skip it on the very first deploy: the volume does not exist yet (do not create it with the commands below).
+The copy is safe only while the container is stopped. **[Dockhand]** stop the stack (on the stack's page), then on the host:
 ```
 mkdir -p /srv/backups
 docker run --rm -v lastvil-backend-data:/data:ro -v /srv/backups:/backup busybox \
-  cp /data/lastvil.db /backup/lastvil-$(date +%F).db
+  cp /data/lastvil.db /backup/lastvil-$(date +%F-%H%M).db
 ```
-Also copy `lastvil.db-journal` if it exists in `/data`. Then start the stack. Restore is the same copy the other
-way, with the stack stopped:
+A `lastvil.db-journal` next to it means the container did not stop cleanly: copy it too. Then start the stack.
+Restore is the same copy the other way, with the stack stopped (everything saved after the backup is lost):
 ```
 docker run --rm -v lastvil-backend-data:/data -v /srv/backups:/backup:ro busybox \
-  sh -c 'cp /backup/lastvil-<date>.db /data/lastvil.db && chown 1000:1000 /data/lastvil.db'
+  sh -c 'cp /backup/lastvil-<stamp>.db /data/lastvil.db && rm -f /data/lastvil.db-journal && chown 1000:1000 /data/lastvil.db'
 ```
 Both were run (with another backup folder): after the restore a deleted account's save was readable again.
 The image has no `sqlite3` tool.
@@ -88,24 +90,25 @@ otherwise that line says `SKIP`.
 
 | Failing line | Meaning |
 |---|---|
-| `GET /health` | Container down, or the proxy does not reach it: check the logs, `HOST_PORT`, the proxy upstream |
-| `POST /v1/guests` with 429 | Rate limit hit (10 a minute per IP): wait a minute, run again |
+| `GET /health`, `GET /v1/time` | Container down, or the proxy does not reach it: check the logs, `HOST_PORT`, the proxy upstream |
+| `POST /v1/guests` with 429 | Rate limit hit (10 a minute per IP): wait a minute, run again. If it keeps happening, check `TRUST_PROXY_HOPS` below |
 | `POST /v1/guests` or the save lines, other | Database problem: read the container log, check `/data` is the volume |
 | `deleted guest's token now gets 401` | The delete did not work: send the container log to whoever maintains the server |
 | `old X-Client-Version ... 426` | `MIN_CLIENT_VERSION` differs between the server and the command, or the stack was not redeployed |
 
 Check the proxy setting: make one request through the real address, then read the `remoteAddress` of that line in
 the container log (`docker logs lastvil-backend`). It must be the player's address, not an address like `172.x`
-for every line (too low: raise `TRUST_PROXY_HOPS`). In a test, `1` with a forwarded header logged `203.0.113.7`
+for every line (set `TRUST_PROXY_HOPS` to the proxy count, and make sure the proxy sends `X-Forwarded-For`). In a test, `1` with a forwarded header logged `203.0.113.7`
 and `0` logged the Docker address. Logs rotate at 10 MB x 3 files and hold client IPs; keeping them 14 days is
 your decision.
 
 ## 6. Update and roll back
 
-- **Update.** Back up (part 4). Route A: **[Dockhand]** redeploy the stack (pull and rebuild). Route B: push a
-  new version tag, set `BACKEND_IMAGE` to it, redeploy. Run the smoke script.
+- **Update.** Back up (part 4). Route A: **[Dockhand]** redeploy the stack, with its pull and rebuild
+  choice switched on if it has one (a plain restart reuses the old image: check the image's created time).
+  Route B: push a new version tag, set `BACKEND_IMAGE` to it, redeploy. Run the smoke script.
 - **Roll back the code.** Route B: set `BACKEND_IMAGE` to the previous tag and redeploy. Route A: point the
-  stack at the previous commit and redeploy.
+  stack at the previous commit, or at a tag made for each release, and redeploy.
 - **Rolling back the account and Apple routes (R9-R12) needs a database restore.** The old code fails on
   delete-account for any account that has a profile: restore the database copy made before the release
   (part 4), or roll forward.
