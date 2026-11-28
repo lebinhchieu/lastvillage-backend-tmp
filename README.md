@@ -52,6 +52,27 @@ with a message that names the variable. No secret is stored in the repo.
 
 Tests lower these to small numbers; nothing waits for a real minute.
 
+## Run in Docker
+
+One container, one instance only (rate-limit counters are in memory). The SQLite file lives in the
+named volume `lastvil-backend-data`, mounted at `/data`.
+
+```bash
+docker compose up -d --build --wait     # build the image, start, wait until healthy
+bash scripts/smoke.sh http://localhost:3000
+docker compose down                     # stop; the volume (and your data) stays. Never add -v.
+```
+
+- `compose.yaml` builds from this repo. `compose.registry.yaml` is the same file without `build:`,
+  for an image from a registry (`BACKEND_IMAGE` names it).
+- Every variable in the table above can be set in the environment or an `.env` file next to the compose
+  file; unset ones use the server's own default. `HOST_PORT` (default 3000) is the published port.
+  `PORT` and `DATABASE_PATH` are fixed inside the image. Set `TRUST_PROXY_HOPS` to the real proxy count.
+- `scripts/smoke.sh <base-url>` needs only `curl`: health, time, guest, save write and read, delete, and
+  (when you pass the server's `MIN_CLIENT_VERSION`, above `0.0.0`, in its environment) the 426 check.
+- The image runs as the `node` user, has no Python or compiler (better-sqlite3 ships a prebuilt binary,
+  so installs use `--ignore-scripts`), and has a `HEALTHCHECK` on `/health`.
+
 ## Order of checks on every route
 
 1. Request id (`X-Request-Id` echoed, or made; it is in every error body).
